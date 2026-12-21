@@ -7,6 +7,8 @@ Spring Boot 3.5 / Java 17+ service for booking meeting rooms, finding common fre
 | 1 | Room Booking API | [#3](https://github.com/eaiswarya/be-hands-on-set3/pull/3) |
 | 2 | Free Slots & Safe Booking | [#4](https://github.com/eaiswarya/be-hands-on-set3/pull/4) |
 
+Follow-up fix after both merges: [#5](https://github.com/eaiswarya/be-hands-on-set3/pull/5) (500 on booking reads, Java 17 target, README).
+
 ## Run the app
 ```bash
 ./mvnw spring-boot:run
