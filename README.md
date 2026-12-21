@@ -5,7 +5,7 @@ Spring Boot 3.5 / Java 21 service for booking meeting rooms, finding common free
 | # | Question | PR link |
 |---|---|---|
 | 1 | Room Booking API | [#3](https://github.com/eaiswarya/be-hands-on-set3/pull/3) |
-| 2 | Free Slots & Safe Booking | _pending_ |
+| 2 | Free Slots & Safe Booking | [#4](https://github.com/eaiswarya/be-hands-on-set3/pull/4) |
 
 ## Run the app
 ```bash
