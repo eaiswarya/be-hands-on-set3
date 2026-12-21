@@ -16,7 +16,8 @@ public class Booking {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    // Eager: every response includes the room, and open-in-view is off, so a lazy proxy would fail after the transaction.
+    @ManyToOne(optional = false, fetch = FetchType.EAGER)
     @JoinColumn(name = "room_id")
     private Room room;
 
