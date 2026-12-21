@@ -61,6 +61,23 @@ class ConcurrentBookingTest {
         assertThat(bookings.count()).isEqualTo(1);
     }
 
+    /** Outside a test transaction, so this catches lazy-loading failures that MockMvc tests hide. */
+    @Test
+    void readEndpointsWorkOverRealHttp() {
+        var created = http.postForEntity("/api/bookings",
+                new HttpEntity<>(BODY.formatted("org@x.com"), headers(null)), String.class);
+        assertThat(created.getStatusCode().value()).isEqualTo(201);
+        String id = created.getBody().replaceAll("^\\{\"id\":(\\d+).*$", "$1");
+
+        assertThat(http.getForEntity("/api/bookings/" + id, String.class).getStatusCode().value()).isEqualTo(200);
+        assertThat(http.getForEntity("/api/rooms/1/bookings?date=2030-01-07", String.class).getBody())
+                .contains("\"id\":" + id);
+        assertThat(http.postForEntity("/api/bookings/" + id + "/cancel", null, String.class).getBody())
+                .contains("CANCELLED");
+        assertThat(http.getForEntity("/api/free-slots?date=2030-01-07&duration=30&attendees=org@x.com", String.class)
+                .getStatusCode().value()).isEqualTo(200);
+    }
+
     private List<Integer> fireConcurrently(java.util.function.IntFunction<HttpHeaders> headers,
                                            java.util.function.IntFunction<String> body) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(REQUESTS);

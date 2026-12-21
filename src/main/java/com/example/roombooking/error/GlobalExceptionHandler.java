@@ -22,6 +22,8 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ApiError> beanValidation(MethodArgumentNotValidException ex, HttpServletRequest req) {
         Map<String, String> fields = new LinkedHashMap<>();
@@ -83,6 +85,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BookingConflictException.class)
     ResponseEntity<ApiError> conflict(BookingConflictException ex, HttpServletRequest req) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), req, null, ex.getConflictingBookingId());
+    }
+
+    /** Keeps even unexpected failures in the same JSON shape, without leaking internals. */
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<ApiError> unexpected(Exception ex, HttpServletRequest req) throws Exception {
+        if (ex instanceof org.springframework.web.ErrorResponse) {
+            throw ex; // let Spring map its own 404/405/415 etc.
+        }
+        log.error("Unhandled error on {}", req.getRequestURI(), ex);
+        return build(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error", req, null, null);
     }
 
     private ResponseEntity<ApiError> build(HttpStatus status, String message, HttpServletRequest req,
