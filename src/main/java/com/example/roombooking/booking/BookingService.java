@@ -18,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static com.example.roombooking.booking.BookingRules.DAY_END;
@@ -38,10 +39,29 @@ public class BookingService {
         this.clock = clock;
     }
 
+    public record CreateResult(Booking booking, boolean replayed) {
+    }
+
     @Transactional
     public Booking create(CreateBookingRequest req) {
-        Room room = rooms.findById(req.roomId())
+        return create(req, null).booking();
+    }
+
+    /**
+     * Locks the room row first, so the idempotency lookup, the overlap check and the insert are
+     * serialised per room across all app instances. Same key + same request returns the original
+     * booking; same key with a different request is rejected.
+     */
+    @Transactional
+    public CreateResult create(CreateBookingRequest req, String idempotencyKey) {
+        Room room = rooms.findByIdForUpdate(req.roomId())
                 .orElseThrow(() -> new NotFoundException("Room " + req.roomId() + " not found"));
+        if (idempotencyKey != null) {
+            Optional<Booking> previous = bookings.findByIdempotencyKey(idempotencyKey);
+            if (previous.isPresent()) {
+                return new CreateResult(replay(previous.get(), req, idempotencyKey), true);
+            }
+        }
         Set<String> attendees = attendeesWithOrganiser(req);
         validate(req, room, attendees);
 
@@ -52,8 +72,20 @@ public class BookingService {
                     .formatted(room.getName(), clash.getStart().toLocalTime(), clash.getEnd().toLocalTime(),
                             clash.getId()));
         }
-        return bookings.save(new Booking(room, req.title().trim(), normalise(req.organiserEmail()), attendees,
-                req.start(), req.end(), Instant.now(clock)));
+        Booking saved = bookings.saveAndFlush(new Booking(room, req.title().trim(), normalise(req.organiserEmail()),
+                attendees, req.start(), req.end(), Instant.now(clock), idempotencyKey));
+        return new CreateResult(saved, false);
+    }
+
+    private static Booking replay(Booking previous, CreateBookingRequest req, String key) {
+        boolean sameRequest = previous.getRoom().getId().equals(req.roomId())
+                && previous.getStart().equals(req.start())
+                && previous.getEnd().equals(req.end());
+        if (!sameRequest) {
+            throw new InvalidRequestException(Map.of("Idempotency-Key",
+                    "'" + key + "' was already used for a different booking request"));
+        }
+        return previous;
     }
 
     @Transactional(readOnly = true)

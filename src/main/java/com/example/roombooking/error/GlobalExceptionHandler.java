@@ -8,7 +8,9 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -37,9 +39,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HandlerMethodValidationException.class)
     ResponseEntity<ApiError> paramValidation(HandlerMethodValidationException ex, HttpServletRequest req) {
         Map<String, String> fields = new LinkedHashMap<>();
-        ex.getParameterValidationResults().forEach(r -> fields.put(
-                r.getMethodParameter().getParameterName(),
-                r.getResolvableErrors().get(0).getDefaultMessage()));
+        ex.getParameterValidationResults().forEach(r -> {
+            if (r instanceof ParameterErrors errors) {
+                // @Valid request body validated alongside other constrained parameters
+                errors.getFieldErrors().forEach(fe -> fields.putIfAbsent(fe.getField(), fe.getDefaultMessage()));
+            } else {
+                RequestHeader header = r.getMethodParameter().getParameterAnnotation(RequestHeader.class);
+                String name = header != null ? header.value() : r.getMethodParameter().getParameterName();
+                fields.putIfAbsent(name, r.getResolvableErrors().get(0).getDefaultMessage());
+            }
+        });
         return build(HttpStatus.BAD_REQUEST, "Validation failed", req, fields, null);
     }
 

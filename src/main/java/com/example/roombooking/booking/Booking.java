@@ -44,11 +44,16 @@ public class Booking {
     @Column(nullable = false)
     private BookingStatus status = BookingStatus.CONFIRMED;
 
+    /** Client-supplied key; the unique constraint is the last line of defence against duplicate retries. */
+    @Column(unique = true, length = 100)
+    private String idempotencyKey;
+
     protected Booking() {
     }
 
     public Booking(Room room, String title, String organiserEmail, Set<String> attendees,
-                   LocalDateTime start, LocalDateTime end, Instant createdAt) {
+                   LocalDateTime start, LocalDateTime end, Instant createdAt, String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
         this.room = room;
         this.title = title;
         this.organiserEmail = organiserEmail;
@@ -71,4 +76,5 @@ public class Booking {
     public LocalDateTime getEnd() { return end; }
     public Instant getCreatedAt() { return createdAt; }
     public BookingStatus getStatus() { return status; }
+    public String getIdempotencyKey() { return idempotencyKey; }
 }

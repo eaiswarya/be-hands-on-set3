@@ -1,14 +1,17 @@
 package com.example.roombooking.booking;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,11 +32,21 @@ public class BookingController {
     }
 
     @PostMapping("/bookings")
-    @Operation(summary = "Create a booking", description = "400 on invalid input, 404 on unknown room, 409 on overlap.")
-    public ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest request) {
-        Booking booking = service.create(request);
-        return ResponseEntity.created(URI.create("/api/bookings/" + booking.getId()))
-                .body(BookingResponse.from(booking));
+    @Operation(summary = "Create a booking",
+            description = "400 on invalid input, 404 on unknown room, 409 on overlap. Send an Idempotency-Key "
+                    + "header to retry safely: a repeat returns the original booking with 200 and "
+                    + "Idempotent-Replayed: true instead of creating a second one.")
+    public ResponseEntity<BookingResponse> create(
+            @Parameter(description = "Unique client-generated key (e.g. a UUID) identifying this booking attempt")
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 100) String idempotencyKey,
+            @Valid @RequestBody CreateBookingRequest request) {
+        BookingService.CreateResult result = service.create(request,
+                idempotencyKey == null || idempotencyKey.isBlank() ? null : idempotencyKey.trim());
+        BookingResponse body = BookingResponse.from(result.booking());
+        if (result.replayed()) {
+            return ResponseEntity.ok().header("Idempotent-Replayed", "true").body(body);
+        }
+        return ResponseEntity.created(URI.create("/api/bookings/" + body.id())).body(body);
     }
 
     @GetMapping("/bookings/{id}")
