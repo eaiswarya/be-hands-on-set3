@@ -1,6 +1,6 @@
 # be-hands-on-set3 — Meeting Room Booking Service
 
-Spring Boot 3.5 / Java 21 service for booking meeting rooms, finding common free slots, and booking safely under concurrent load.
+Spring Boot 3.5 / Java 17+ service for booking meeting rooms, finding common free slots, and booking safely under concurrent load.
 
 | # | Question | PR link |
 |---|---|---|
@@ -14,13 +14,21 @@ Spring Boot 3.5 / Java 21 service for booking meeting rooms, finding common free
 - API: http://localhost:8080
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - OpenAPI JSON: http://localhost:8080/v3/api-docs
+- H2 is in-memory: data resets on every restart, and the 6 rooms are re-seeded.
+
+Or build a jar and run it:
+```bash
+./mvnw package
+java -jar target/roombooking-0.0.1-SNAPSHOT.jar
+```
 
 ## Run the tests
 ```bash
-./mvnw test
+./mvnw test                                   # all 27 tests
+./mvnw test -Dtest=ConcurrentBookingTest      # just the concurrency tests
 ```
 
-Requires Java 17+ (built with Java 21). Uses in-memory H2 — no external database needed.
+Requires **Java 17+** (no Maven install needed — the wrapper downloads it). Uses in-memory H2 — no external database needed.
 On Windows use `mvnw.cmd` instead of `./mvnw`.
 
 | Test class | What it covers |
@@ -28,7 +36,7 @@ On Windows use `mvnw.cmd` instead of `./mvnw`.
 | `BookingApiTest` | Q1 acceptance (409 on 10:30-11:30, 201 on 11:00-12:00, full containment rejected), validation rules, 404s, cancellation, time ordering |
 | `FreeSlotGapsTest` | Gap-finding algorithm incl. the A/B acceptance example in shuffled order |
 | `FreeSlotApiTest` | Free slots end-to-end, cancelled bookings ignored, room suggestions, idempotent retries |
-| `ConcurrentBookingTest` | 20 simultaneous HTTP requests: 1×201, 19×409, 1 row; 20 simultaneous retries with one key: 1 booking |
+| `ConcurrentBookingTest` | Real HTTP on a random port: 20 simultaneous requests give 1×201, 19×409, 1 row; 20 simultaneous retries with one key give 1 booking; read endpoints work outside a test transaction |
 
 Tests pin "now" to 2030-01-01 08:00 via a fixed `Clock` (`TestClockConfig`), so they are deterministic.
 
@@ -107,3 +115,18 @@ src/main/java/com/example/roombooking
 ├── error/     ApiError format, exceptions, global exception handler
 └── config/    Clock and OpenAPI (Swagger) configuration
 ```
+
+## Acceptance criteria → where they are verified
+| Criterion (from the brief) | Test |
+|---|---|
+| 10:00-11:00 then 10:30-11:30 → 409; then 11:00-12:00 → 201 | `BookingApiTest.overlappingBookingIsRejectedButAdjacentOneIsAccepted` |
+| 09:00-12:00 over existing 10:00-10:30 is rejected | `BookingApiTest.bookingThatCoversAnExistingOneIsRejected` |
+| A/B free slots with D=30 are exactly 09:00-09:30, 11:00-13:00, 14:00-18:00 | `FreeSlotApiTest.commonFreeSlotsMatchAcceptanceExample`, `FreeSlotGapsTest.acceptanceExampleInAnyOrder` |
+| 20 simultaneous requests → 1 success, 19×409, one row | `ConcurrentBookingTest.twentySimultaneousBookingsForSameSlotYieldExactlyOne` |
+| Retrying the same request creates one booking | `FreeSlotApiTest.retryWithSameIdempotencyKeyCreatesOnlyOneBooking`, `ConcurrentBookingTest.simultaneousRetriesWithSameKeyCreateOneBooking` |
+
+## Known limitations
+- Times are local wall-clock times in the server's time zone; no multi-time-zone support.
+- The free-slots endpoint looks at a single day; it does not suggest slots on later days.
+- Concurrency is verified on H2. The room row lock is standard SQL (`SELECT ... FOR UPDATE`) and behaves the same on Postgres/MySQL, but a two-instance run against a shared database has not been automated here.
+- Optional extras from the brief (recurring bookings, next-5-days suggestion, minimum rooms) are not implemented.
